@@ -15,11 +15,13 @@ let refreshInterval = null;
 /**
  * Initialize the add-in when Office is ready
  */
-Office.onReady((info) => {
-    if (info.host === Office.HostType.Outlook) {
-        initializeApp();
-    }
-});
+if (typeof Office !== 'undefined') {
+    Office.onReady((info) => {
+        if (info.host === Office.HostType.Outlook) {
+            initializeApp();
+        }
+    });
+}
 
 /**
  * Initialize the application
@@ -765,7 +767,7 @@ function displayResults() {
     // Body - render as HTML if it contains tags, otherwise as text
     if (currentResult.body) {
         if (currentResult.body.includes('<')) {
-            elements.bodyPreview.innerHTML = currentResult.body;
+            elements.bodyPreview.innerHTML = sanitizeHtml(currentResult.body);
         } else {
             elements.bodyPreview.textContent = currentResult.body;
         }
@@ -1162,6 +1164,118 @@ function addOutlookStyles(html) {
 }
 
 /**
+ * Sanitize AI-generated or restored HTML before previewing or inserting it.
+ * Allows normal email formatting while removing scripts, event handlers, and unsafe URLs.
+ * @param {string} html
+ * @returns {string}
+ */
+function sanitizeHtml(html) {
+    if (!html || !/<[a-z][\s\S]*>/i.test(html)) return html || '';
+
+    const container = document.createElement('div');
+    container.innerHTML = html;
+
+    const allowedTags = new Set([
+        'A', 'B', 'BR', 'DIV', 'EM', 'I', 'LI', 'OL', 'P', 'SPAN', 'STRONG', 'U', 'UL',
+        'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR', 'IMG'
+    ]);
+    const blockedTags = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'META', 'LINK']);
+    const globalAttrs = new Set(['style', 'title']);
+    const tagAttrs = {
+        A: new Set(['href']),
+        IMG: new Set(['src', 'alt', 'width', 'height']),
+        TABLE: new Set(['border', 'cellpadding', 'cellspacing', 'width']),
+        TD: new Set(['colspan', 'rowspan', 'width']),
+        TH: new Set(['colspan', 'rowspan', 'width'])
+    };
+    const allowedStyleProps = new Set([
+        'color', 'background-color', 'font-weight', 'font-style', 'text-decoration',
+        'text-align', 'margin', 'margin-top', 'margin-bottom', 'padding',
+        'border', 'border-collapse', 'width'
+    ]);
+
+    function isSafeUrl(value) {
+        const trimmed = (value || '').trim();
+        return /^(https?:|mailto:|cid:|data:image\/(png|gif|jpe?g|webp);base64,)/i.test(trimmed);
+    }
+
+    function sanitizeStyle(value) {
+        return value
+            .split(';')
+            .map(part => part.trim())
+            .filter(Boolean)
+            .filter(part => {
+                const separator = part.indexOf(':');
+                if (separator === -1) return false;
+                const prop = part.slice(0, separator).trim().toLowerCase();
+                const styleValue = part.slice(separator + 1).trim().toLowerCase();
+                return allowedStyleProps.has(prop) &&
+                    !styleValue.includes('expression') &&
+                    !styleValue.includes('javascript:') &&
+                    !styleValue.includes('url(');
+            })
+            .join('; ');
+    }
+
+    function unwrapElement(element) {
+        const parent = element.parentNode;
+        while (element.firstChild) {
+            parent.insertBefore(element.firstChild, element);
+        }
+        parent.removeChild(element);
+    }
+
+    function cleanNode(node) {
+        if (node.nodeType === Node.TEXT_NODE) return;
+        if (node.nodeType !== Node.ELEMENT_NODE) {
+            node.remove();
+            return;
+        }
+
+        if (blockedTags.has(node.tagName)) {
+            node.remove();
+            return;
+        }
+
+        if (!allowedTags.has(node.tagName)) {
+            [...node.childNodes].forEach(cleanNode);
+            unwrapElement(node);
+            return;
+        }
+
+        [...node.attributes].forEach(attr => {
+            const name = attr.name.toLowerCase();
+            const upperTag = node.tagName;
+            const allowedForTag = tagAttrs[upperTag]?.has(name.toLowerCase()) || false;
+
+            if (name.startsWith('on') || (!globalAttrs.has(name) && !allowedForTag)) {
+                node.removeAttribute(attr.name);
+                return;
+            }
+
+            if ((name === 'href' || name === 'src') && !isSafeUrl(attr.value)) {
+                node.removeAttribute(attr.name);
+                return;
+            }
+
+            if (name === 'style') {
+                const cleanStyle = sanitizeStyle(attr.value);
+                if (cleanStyle) {
+                    node.setAttribute('style', cleanStyle);
+                } else {
+                    node.removeAttribute('style');
+                }
+            }
+        });
+
+        [...node.childNodes].forEach(cleanNode);
+    }
+
+    [...container.childNodes].forEach(cleanNode);
+    return container.innerHTML;
+}
+
+/**
  * Restore preserved objects (tables/images) by replacing placeholders with original HTML
  * @param {string} html - HTML content with placeholders
  * @param {Map} objectsMap - Map of placeholder -> original HTML
@@ -1184,7 +1298,7 @@ function restorePreservedObjects(html, objectsMap) {
 function formatBodyForInsert(body) {
     // If already contains HTML tags, return with styles injected
     if (/<[a-z][\s\S]*>/i.test(body)) {
-        return addOutlookStyles(body);
+        return sanitizeHtml(addOutlookStyles(body));
     }
 
     // Convert markdown/plain text to HTML
@@ -1249,8 +1363,11 @@ function formatBodyForInsert(body) {
 
             // Handle empty lines as paragraph breaks
             if (line === '') {
-                if (processedLines.length > 0 && !processedLines[processedLines.length - 1].endsWith('</p>')) {
-                    processedLines.push('</p><p>');
+                if (processedLines.length > 0 &&
+                    !processedLines[processedLines.length - 1].endsWith('</p>') &&
+                    !processedLines[processedLines.length - 1].endsWith('</ul>') &&
+                    !processedLines[processedLines.length - 1].endsWith('</ol>')) {
+                    processedLines[processedLines.length - 1] += '</p>';
                 }
             } else {
                 // Regular text line
@@ -1286,10 +1403,10 @@ function formatBodyForInsert(body) {
 
     // Handle case where there's no paragraph structure
     if (!result.includes('<p>') && !result.includes('<ul>') && !result.includes('ol>')) {
-        return addOutlookStyles(`<p>${result}</p>`);
+        return sanitizeHtml(addOutlookStyles(`<p>${result}</p>`));
     }
 
-    return addOutlookStyles(result);
+    return sanitizeHtml(addOutlookStyles(result));
 }
 
 /**
@@ -1379,3 +1496,16 @@ function showSuccess(message) {
         el.remove();
     }, 2000);
 }
+
+export {
+    addOutlookStyles,
+    cleanThreadContent,
+    detectAndReplaceObjects,
+    extractPreservedContent,
+    extractSignatureFromHtml,
+    formatBodyForInsert,
+    parseEmailHtml,
+    restorePreservedObjects,
+    sanitizeHtml,
+    stripSignature
+};

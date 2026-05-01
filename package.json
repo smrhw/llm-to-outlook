@@ -7,7 +7,8 @@
     "start": "npx http-server . -p 3000 -c-1 --cors",
     "start:desktop": "npx http-server . -p 3000 -S -C C:/Users/smrhw/.office-addin-dev-certs/localhost.crt -K C:/Users/smrhw/.office-addin-dev-certs/localhost.key --cors",
     "dev": "npx http-server . -p 3000 -c-1 --cors",
-    "build": "echo 'Building...' && mkdir -p dist && cp -r src assets manifest.xml dist/",
+    "test": "node tests/taskpane-utils.test.js",
+    "build": "node scripts/build.js",
     "deploy": "npm run build && npx gh-pages -d dist"
   },
   "keywords": [
@@ -22,6 +23,9 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
+    "gh-pages": "^6.3.0",
+    "http-server": "^14.1.1",
+    "linkedom": "^0.18.12",
     "office-addin-dev-certs": "^2.0.6"
   }
 }

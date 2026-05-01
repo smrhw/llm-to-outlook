@@ -24,7 +24,7 @@ An Outlook add-in that allows you to process selected text with AI using custom 
    ```bash
    npm start
    ```
-   This starts a local server at `https://localhost:3000`
+   This starts a local server at `http://localhost:3000`.
 
 ### Step 2: Start the Local Server with HTTPS
 
@@ -85,6 +85,20 @@ Click the **⚙️ Settings** button to:
 - Click **Add** to create a new saved prompt
 - Click the edit icon to modify existing prompts
 - Click the delete icon to remove prompts
+
+## Testing and Deployment
+
+Run the focused DOM utility tests:
+```bash
+npm test
+```
+
+Build the deployable `dist/` folder:
+```bash
+npm run build
+```
+
+The build copies `manifest.prod.xml` to `dist/manifest.xml`, so deployments use the GitHub Pages URLs instead of localhost.
 
 ## File Structure
 

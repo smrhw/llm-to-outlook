@@ -490,6 +490,22 @@ body {
     z-index: 200;
 }
 
+.toast-with-action {
+    align-items: center;
+    gap: 14px;
+}
+
+.toast-action {
+    background: transparent;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 .toast.success {
     background: var(--success, #10b981);
     color: white;

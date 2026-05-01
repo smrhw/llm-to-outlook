@@ -4,6 +4,7 @@ import { promptManager } from '../lib/prompt-manager.js';
 // DOM Elements
 let elements = {};
 let currentEditingPromptId = null;
+let toastTimeoutId = null;
 
 // Provider default values
 const providerDefaults = {
@@ -346,17 +347,57 @@ function savePrompt() {
  * Delete prompt
  */
 function deletePrompt(id) {
-    // Some Outlook environments block native confirm()
-    // For now, we'll just delete to ensure it works, or use a custom modal later
     try {
+        const prompts = promptManager.getAll();
+        const deletedPromptIndex = prompts.findIndex(prompt => prompt.id === id);
+        const deletedPrompt = prompts[deletedPromptIndex];
         const deleted = promptManager.delete(id);
         if (deleted) {
-            showToast('Prompt deleted', 'success');
             renderPromptsList();
+            showUndoToast('Prompt deleted', () => {
+                if (promptManager.restore(deletedPrompt, deletedPromptIndex)) {
+                    renderPromptsList();
+                    showToast('Prompt restored', 'success');
+                }
+            });
         }
     } catch (e) {
         showToast('Error deleting: ' + e.message, 'error');
     }
+}
+
+function showUndoToast(message, onUndo) {
+    const toastEl = $('toast');
+    if (!toastEl) return;
+
+    if (toastTimeoutId) {
+        clearTimeout(toastTimeoutId);
+        toastTimeoutId = null;
+    }
+
+    toastEl.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button type="button" class="toast-action">Undo</button>
+    `;
+    toastEl.className = 'toast success toast-with-action';
+    toastEl.style.display = 'flex';
+
+    const undoBtn = toastEl.querySelector('.toast-action');
+    if (undoBtn) {
+        undoBtn.onclick = () => {
+            if (toastTimeoutId) {
+                clearTimeout(toastTimeoutId);
+                toastTimeoutId = null;
+            }
+            toastEl.style.display = 'none';
+            onUndo();
+        };
+    }
+
+    toastTimeoutId = setTimeout(() => {
+        toastEl.style.display = 'none';
+        toastTimeoutId = null;
+    }, 5000);
 }
 
 /**
@@ -366,12 +407,18 @@ function showToast(message, type = 'success') {
     const toastEl = $('toast');
     if (!toastEl) return;
 
+    if (toastTimeoutId) {
+        clearTimeout(toastTimeoutId);
+        toastTimeoutId = null;
+    }
+
     toastEl.textContent = message;
     toastEl.className = `toast ${type}`;
     toastEl.style.display = 'block';
 
-    setTimeout(() => {
+    toastTimeoutId = setTimeout(() => {
         toastEl.style.display = 'none';
+        toastTimeoutId = null;
     }, 3000);
 }
 

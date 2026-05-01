@@ -85,6 +85,28 @@ export const promptManager = {
     },
 
     /**
+     * Restore a deleted prompt at its previous position
+     * @param {{id: string, name: string, instruction: string}} prompt
+     * @param {number} index
+     * @returns {boolean}
+     */
+    restore(prompt, index) {
+        if (!prompt?.id || !prompt?.name || !prompt?.instruction) return false;
+
+        const prompts = this.getAll();
+        if (prompts.some(p => p.id === prompt.id)) return false;
+
+        const restoreIndex = Math.max(0, Math.min(index, prompts.length));
+        prompts.splice(restoreIndex, 0, {
+            id: prompt.id,
+            name: prompt.name,
+            instruction: prompt.instruction
+        });
+        storage.setSavedPrompts(prompts);
+        return true;
+    },
+
+    /**
      * Add some default prompts if none exist
      */
     initDefaults() {

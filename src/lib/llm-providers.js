@@ -35,6 +35,26 @@ OBJECT PRESERVATION:
 - Do not include any text outside the JSON object
 - Do not use markdown syntax - use only HTML tags`;
 
+const REQUEST_TIMEOUT_MS = 90000;
+
+async function fetchWithTimeout(url, options, providerName) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    try {
+        return await fetch(url, {
+            ...options,
+            signal: controller.signal
+        });
+    } catch (error) {
+        if (error.name === 'AbortError') {
+            throw new Error(`${providerName} request timed out. Please try again with a shorter email or try again later.`);
+        }
+        throw new Error(`Could not reach ${providerName}. Please check your connection and provider settings.`);
+    } finally {
+        clearTimeout(timeoutId);
+    }
+}
 
 /**
  * Base LLM Provider class
@@ -56,7 +76,7 @@ class LLMProvider {
  */
 class OpenAIProvider extends LLMProvider {
     async processText(emailBody, instruction) {
-        const response = await fetch(`${this.endpoint}/chat/completions`, {
+        const response = await fetchWithTimeout(`${this.endpoint}/chat/completions`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -77,7 +97,7 @@ class OpenAIProvider extends LLMProvider {
                 temperature: 0.7,
                 response_format: { type: "json_object" }
             })
-        });
+        }, 'OpenAI');
 
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
@@ -94,7 +114,7 @@ class OpenAIProvider extends LLMProvider {
  */
 class ClaudeProvider extends LLMProvider {
     async processText(emailBody, instruction) {
-        const response = await fetch(`${this.endpoint}/v1/messages`, {
+        const response = await fetchWithTimeout(`${this.endpoint}/v1/messages`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -113,7 +133,7 @@ class ClaudeProvider extends LLMProvider {
                     }
                 ]
             })
-        });
+        }, 'Claude');
 
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
@@ -132,7 +152,7 @@ class GeminiProvider extends LLMProvider {
     async processText(emailBody, instruction) {
         const url = `${this.endpoint}/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
 
-        const response = await fetch(url, {
+        const response = await fetchWithTimeout(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
@@ -152,7 +172,7 @@ class GeminiProvider extends LLMProvider {
                     responseMimeType: "application/json"
                 }
             })
-        });
+        }, 'Gemini');
 
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
