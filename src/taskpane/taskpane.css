@@ -575,6 +575,9 @@ body {
   border-top: 1px solid var(--border-light);
   margin-top: auto;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .provider-indicator {
@@ -587,6 +590,12 @@ body {
 
 .provider-indicator strong {
   color: var(--text-secondary);
+}
+
+.footer-credit {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-tertiary);
 }
 
 /* ============================================
